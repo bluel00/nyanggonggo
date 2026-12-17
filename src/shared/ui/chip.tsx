@@ -20,7 +20,7 @@ export function Chip({
       data-slot="chip"
       className={cn(
         "relative inline-flex min-h-9 items-center gap-1 rounded-pill border border-transparent bg-surface px-3.5 text-body text-text shadow-chip",
-        "transition-transform duration-press ease-out active:not-disabled:scale-press",
+        "transition-transform duration-press ease-out motion-safe:active:not-disabled:scale-press",
         "after:absolute after:inset-x-0 after:-top-1 after:-bottom-1 after:content-['']",
         "data-selected:border-text data-selected:bg-text data-selected:text-on-text data-selected:shadow-none",
         "disabled:cursor-not-allowed disabled:border-disabled-bg disabled:bg-disabled-bg disabled:text-disabled-text disabled:shadow-none",
