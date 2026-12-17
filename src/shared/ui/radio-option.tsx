@@ -29,7 +29,7 @@ export function RadioOption({
         aria-hidden
         className={cn(
           "flex size-5 flex-none items-center justify-center rounded-full border-2 border-control-border",
-          "transition-transform duration-press ease-out group-active:scale-press",
+          "transition-transform duration-press ease-out motion-safe:group-active:scale-press",
           "group-aria-checked:border-text group-aria-checked:after:size-2.5 group-aria-checked:after:rounded-full group-aria-checked:after:bg-text group-aria-checked:after:content-['']",
         )}
       />

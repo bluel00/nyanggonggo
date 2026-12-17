@@ -102,6 +102,35 @@ test.describe("움직임 줄이기", () => {
     await card(page, items[0].id).getByRole("button", { name: "관심 공고에서 빼기" }).click();
     expect(await cardAnimations(page, items[0].id)).toEqual([]);
   });
+
+  test("관심 공고 링크·필터 버튼·필터 시트의 칩·정렬 라디오를 누르고 있어도 애니메이션이 돌지 않는다(#131)", async ({ page }) => {
+    await watchList(page);
+    await page.goto("/");
+    await expect(card(page, items[0].id)).toBeVisible();
+
+    const filter = page.getByRole("button", { name: "필터" });
+    const sheet = page.getByRole("dialog");
+    const targets = [
+      page.getByRole("link", { name: "관심 공고" }),
+      filter,
+      sheet.getByRole("group", { name: "보호 상태" }).getByRole("button").first(),
+      sheet.getByRole("radiogroup", { name: "정렬" }).getByRole("radio").first(),
+    ];
+    for (const [index, target] of targets.entries()) {
+      if (index === 2) {
+        await filter.click();
+        await expect(sheet).toBeVisible();
+      }
+      await expect.poll(() => runningAnimations(page)).toBe(0);
+      const box = (await target.boundingBox())!;
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await page.mouse.down();
+      expect(await runningAnimations(page), String(index)).toBe(0);
+      // 떼기 전에 벗어나 누름만 보고 눌림(이동·선택)은 하지 않는다
+      await page.mouse.move(1, 1);
+      await page.mouse.up();
+    }
+  });
 });
 
 test("종료 카드: 첫 화면 등장·누름·하트 튐이 없다(보호중 카드는 등장·튐이 있다)", async ({ page }) => {
