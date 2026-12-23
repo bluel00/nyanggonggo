@@ -1,9 +1,10 @@
 import { mkdirSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { defineConfig, devices } from "@playwright/test";
+import { runDirsToPrune } from "./e2e/prune-runs";
 
 /**
- * 실행 기록: 실행마다 e2e-results/<시각>/에 따로 남긴다(.gitignore). 다음 실행이 덮어쓰지 않고, 최근 10개만 남긴다.
+ * 실행 기록: 실행마다 e2e-results/<시각>/에 따로 남긴다(.gitignore). 다음 실행이 덮어쓰지 않고, 파일이 있는 최근 10개만 남긴다.
  * - report.json: Playwright JSON 리포트
  * - summary.md: 실패·흔들림·실행 안 됨과 실제 공공 API 사용 여부(e2e/run-reporter.ts, 기본 E2E는 0이어야 한다)
  * - test-results/: 실패한 테스트의 trace·스크린샷
@@ -14,12 +15,14 @@ const RUNS_DIR = "e2e-results";
 const KEEP_RUNS = 10;
 if (!process.env.E2E_RUN_DIR) {
   mkdirSync(RUNS_DIR, { recursive: true });
-  const old = readdirSync(RUNS_DIR, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory() && entry.name !== "live") // e2e:live 기록은 따로 정리한다
-    .map((entry) => entry.name)
-    .sort()
-    .slice(0, -(KEEP_RUNS - 1) || undefined);
-  for (const name of old) rmSync(join(RUNS_DIR, name), { recursive: true, force: true });
+  // 고르는 규칙은 e2e/prune-runs.ts(#132): 파일 있는 폴더만 세고, 빈 폴더는 1시간이 지난 것만 지운다
+  const dirs = readdirSync(RUNS_DIR, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => ({
+      name: entry.name,
+      empty: !readdirSync(join(RUNS_DIR, entry.name), { recursive: true, withFileTypes: true }).some((file) => !file.isDirectory()),
+    }));
+  for (const name of runDirsToPrune(dirs, KEEP_RUNS, Date.now())) rmSync(join(RUNS_DIR, name), { recursive: true, force: true });
   process.env.E2E_RUN_DIR = join(RUNS_DIR, new Date().toISOString().replace(/[:.]/g, "-"));
   mkdirSync(process.env.E2E_RUN_DIR, { recursive: true });
 }
