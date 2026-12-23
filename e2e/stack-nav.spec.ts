@@ -23,16 +23,22 @@ const CARDS = "[data-animal-id]";
 const scrollOf = (page: Page, selector: string) =>
   page.evaluate((s) => document.querySelector<HTMLElement>(s)!.scrollTop, selector);
 
-/** 목록을 열고 카드가 위쪽(스크롤 영역 위 80px 아래)에 오게 내린다 */
+/**
+ * 목록을 열고 카드가 위쪽(스크롤 영역 위 80px 아래)에 오게 내린다.
+ * 스트리밍된 카드는 잠깐 목록 밖 숨은 영역에 있어 카드 수만으로는 이르다. 목록 안에서 보일 때까지 기다린다(#132)
+ */
 async function openListAt(page: Page, card: string) {
   await page.goto(LIST_URL);
   await expect(page.locator(CARDS)).toHaveCount(20);
-  await page.evaluate((id) => {
-    const scroll = document.querySelector<HTMLElement>('[data-slot="app-scroll"]')!;
-    const el = document.querySelector<HTMLElement>(`[data-animal-id="${id}"]`)!;
+  const target = page.locator(`${BELOW_SCROLL} [data-animal-id="${card}"]`);
+  await expect(target).toBeVisible();
+  await target.evaluate((el, selector) => {
+    const scroll = el.closest<HTMLElement>(selector)!;
     scroll.scrollTop += el.getBoundingClientRect().top - scroll.getBoundingClientRect().top - 80;
-  }, card);
-  return belowScrollTop(page);
+  }, BELOW_SCROLL);
+  const left = await belowScrollTop(page);
+  expect(left, "위쪽까지 내렸다").toBeGreaterThan(0);
+  return left;
 }
 
 async function openCard(page: Page, id: string) {
@@ -229,11 +235,14 @@ test.describe("상세 층 접근성(키보드·화면 읽기)", () => {
   });
 
   for (const how of ["터치", "클릭"] as const) {
-    test(`${how}로 열면 제목이 초점을 받아도 테두리는 그려지지 않는다`, async ({ page }) => {
+    test(`${how}로 열면 제목이 초점을 받아도 테두리는 그려지지 않는다`, async ({ page, context }) => {
       await openListAt(page, card);
+      // Windows의 WebKit은 tap 뒤 click에 PC의 실제 Ctrl 상태를 싣는다. 새 탭이 열리면 상세를 기다리지 않고 바로 알린다(#132)
+      const newTab = new Promise<"새 탭">((resolve) => context.once("page", () => resolve("새 탭")));
       if (how === "터치") await link(page).tap();
       else await link(page).click();
-      await openedDetail(page);
+      const opened = await Promise.race([openedDetail(page).then(() => "상세 층" as const), newTab]);
+      expect(opened, "상세가 새 탭으로 열렸다: E2E 도중 PC에서 Ctrl이 눌렸을 수 있다(#132)").toBe("상세 층");
       await expect.poll(async () => { const f = await focusState(page); return f.title || f.where; }, { message: "초점이 상세 제목" }).toBe(true);
       // 그려지는 테두리가 없어야 한다. WebKit은 스크립트로 옮긴 초점을 :focus-visible로 보기도 해서(초점이 없던 상태에서 옮기면)
       // :focus-visible 여부가 아니라 실제 테두리 모양을 본다(제목은 키보드로 연 층에서만 테두리를 그린다)

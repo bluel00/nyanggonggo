@@ -1,6 +1,6 @@
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import { expectListFrom, isCardInView, loadNextListPage, openedDetail, REGION_COOKIE, SPECIES_COOKIE, watchList } from "./helpers";
-import { belowScrollTop, LAYER, recordStackFrames, rememberCards, sameCards, stackFrames, stackFramesDone } from "./stack";
+import { BELOW_SCROLL, belowScrollTop, LAYER, recordStackFrames, rememberCards, sameCards, stackFrames, stackFramesDone } from "./stack";
 
 /**
  * 상세에서 뒤로가기(PRD-v1.4 R1·R2, PRD-v1.5 R1·R2·R4). production 빌드를 스텁 서버(e2e/upstream-stub.mjs)로 띄워 본다:
@@ -59,13 +59,18 @@ async function openCard(page: Page, animalId: string) {
   await openedDetail(page);
 }
 
-/** 카드 위쪽이 스크롤 영역 위에서 80px 아래에 오게 내린다(떠날 때 위치가 0이 아니게) */
+/**
+ * 카드 위쪽이 스크롤 영역 위에서 80px 아래에 오게 내린다(떠날 때 위치가 0이 아니게).
+ * 스트리밍된 카드는 잠깐 목록 밖 숨은 영역에 있어 카드 수만으로는 이르다. 목록 안에서 보일 때까지 기다린다(#132)
+ */
 async function placeCardNearTop(page: Page, animalId: string) {
-  await page.evaluate((id) => {
-    const scroll = document.querySelector<HTMLElement>('[data-slot="app-scroll"]')!;
-    const card = document.querySelector<HTMLElement>(`[data-animal-id="${id}"]`)!;
-    scroll.scrollTop += card.getBoundingClientRect().top - scroll.getBoundingClientRect().top - 80;
-  }, animalId);
+  const card = page.locator(`${BELOW_SCROLL} [data-animal-id="${animalId}"]`);
+  await expect(card).toBeVisible();
+  await card.evaluate((el, selector) => {
+    const scroll = el.closest<HTMLElement>(selector)!;
+    scroll.scrollTop += el.getBoundingClientRect().top - scroll.getBoundingClientRect().top - 80;
+  }, BELOW_SCROLL);
+  expect(await belowScrollTop(page), "위쪽까지 내렸다").toBeGreaterThan(0);
 }
 
 async function goBack(page: Page, how: "화면 안" | "브라우저") {
